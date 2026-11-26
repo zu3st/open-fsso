@@ -265,3 +265,8 @@ elastic-package check -C elastic/openfsso
 - `tools/`: formatting and packaging helpers
 - `elastic/openfsso`: Elastic integration in the layout of Elastic's
   integrations repository
+
+## License
+
+OpenFSSO is released under the [MIT License](LICENSE). The installers, the
+payload archive and the Elastic integration carry the license text.

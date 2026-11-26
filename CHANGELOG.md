@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- OpenFSSO is released under the MIT License. The installers, the payload
+  archive and the Elastic integration 0.1.3 carry the license text, and the
+  executables name the copyright holder.
+
 ## 0.1.39
 
 - The tray icon no longer freezes on an old state after Windows recreates the

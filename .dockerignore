@@ -3,6 +3,7 @@
 !.editorconfig
 !OpenFsso.slnx
 !global.json
+!LICENSE
 !src/**
 !tools/**
 !tests/**

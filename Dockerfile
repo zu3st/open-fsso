@@ -2,7 +2,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:0d99ebf1ccad15037b5c98c9fe8979d6b8
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 WORKDIR /src
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-COPY Directory.Build.props .editorconfig OpenFsso.slnx global.json ./
+COPY Directory.Build.props .editorconfig OpenFsso.slnx global.json LICENSE ./
 COPY src/ ./src/
 COPY tools/ ./tools/
 COPY tests/ ./tests/
@@ -24,5 +24,6 @@ RUN --mount=type=cache,target=/root/.nuget/packages mkdir -p /out/test-results &
 RUN --mount=type=cache,target=/root/.nuget/packages dotnet publish src/OpenFsso.Receiver -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o /out/receiver
 RUN --mount=type=cache,target=/root/.nuget/packages dotnet publish src/OpenFsso.Client -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o /out/client
 RUN --mount=type=cache,target=/root/.nuget/packages dotnet publish src/OpenFsso.Tray -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o /out/client
+RUN cp LICENSE /out/receiver/LICENSE.txt && cp LICENSE /out/client/LICENSE.txt
 FROM scratch AS artifacts
 COPY --from=build /out/ /
