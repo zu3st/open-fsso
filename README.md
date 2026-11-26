@@ -269,4 +269,6 @@ elastic-package check -C elastic/openfsso
 ## License
 
 OpenFSSO is released under the [MIT License](LICENSE). The installers, the
-payload archive and the Elastic integration carry the license text.
+payload archive and the Elastic integration carry the license text. The
+installers and the payload archive also carry the
+[third-party notices](THIRD-PARTY-NOTICES.txt) of the libraries they include.

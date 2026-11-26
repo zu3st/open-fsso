@@ -4,7 +4,8 @@
 
 - OpenFSSO is released under the MIT License. The installers, the payload
   archive and the Elastic integration 0.1.3 carry the license text, and the
-  executables name the copyright holder.
+  executables name the copyright holder. The installers and the payload archive
+  also carry the notices of the third-party libraries they include.
 
 ## 0.1.39
 

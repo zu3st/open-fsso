@@ -4,6 +4,7 @@
 !OpenFsso.slnx
 !global.json
 !LICENSE
+!THIRD-PARTY-NOTICES.txt
 !src/**
 !tools/**
 !tests/**
