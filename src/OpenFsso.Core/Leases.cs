@@ -44,15 +44,16 @@ public sealed class LeaseStore(TimeProvider clock, int leaseSeconds = 180)
         // Each request touches only its own leases. The worker expires the rest.
         var changes = new List<MappingChange>();
         var current = Live(ip, changes);
-        if (current != null && request.LeaseReference != current.Reference)
-        {
-            return new(409, new(current.Reference, leaseSeconds, "reconcile-current-lease"), changes);
-        }
-
         // A previous path may be reconciled only by the same authenticated logon owner.
+        // It goes first, so the old address is freed even when the new one is taken.
         if (request.LeaseReference is { } reference && references.TryGetValue(reference, out var previous) && previous.Ip != ip && previous.User.Sid == user.Sid && previous.Generation == request.Generation)
         {
             Remove(previous, "path-changed", changes);
+        }
+
+        if (current != null && request.LeaseReference != current.Reference)
+        {
+            return new(409, new(current.Reference, leaseSeconds, "reconcile-current-lease"), changes);
         }
 
         // The same user keeps the mapping across a new logon or client restart.

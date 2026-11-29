@@ -106,6 +106,20 @@ public sealed class LeaseTests
     }
 
     [TestMethod]
+    public void MovingToATakenAddressFreesTheOldOne()
+    {
+        var s = new LeaseStore(new FakeTimeProvider());
+        var other = IPAddress.Parse("192.0.2.11");
+        var alice = s.Presence(Alice, Ip, Request(A));
+        var bob = s.Presence(Bob, other, new(1, B, other.ToString()));
+        var moved = s.Presence(Alice, other, new(1, A, other.ToString(), alice.Reply.LeaseReference));
+        Assert.AreEqual(409, moved.Status);
+        Assert.AreEqual(bob.Reply.LeaseReference, moved.Reply.LeaseReference);
+        Assert.AreEqual(("logout", Ip.ToString(), "path-changed"), (moved.Changes.Single().Action, moved.Changes.Single().Ip, moved.Changes.Single().Reason));
+        Assert.AreEqual(1, s.Count);
+    }
+
+    [TestMethod]
     public void ReleaseByLeaseReferenceEmitsLogoutWithoutUserCredentials()
     {
         var s = new LeaseStore(new FakeTimeProvider());
