@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.40
 
 - OpenFSSO is released under the MIT License. The installers, the payload
   archive and the Elastic integration 0.1.3 carry the license text, and the

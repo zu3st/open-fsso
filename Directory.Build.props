@@ -5,7 +5,7 @@
     <LangVersion>latest</LangVersion>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Deterministic>true</Deterministic>
-    <Version>0.1.39</Version>
+    <Version>0.1.40</Version>
     <Copyright>Copyright (c) 2026 zu3st</Copyright>
     <!-- JSON uses compile-time metadata everywhere, so trimmed executables and
          tests run without reflection-based serialization. -->
