@@ -6,6 +6,14 @@
   archive and the Elastic integration 0.1.3 carry the license text, and the
   executables name the copyright holder. The installers and the payload archive
   also carry the notices of the third-party libraries they include.
+- Malformed requests to the anonymous release endpoint get a 400 and no longer
+  write an error with a stack trace to the receiver's log.
+- A client that moves to an address still leased to another user frees its old
+  address at once instead of leaving it to expire.
+- The tray no longer shows an error after the clock is set back.
+- A client that leaves the fabric closes its receiver connections.
+- The client rejects a configuration that mixes IPv4 and IPv6 receiver
+  addresses.
 
 ## 0.1.39
 
