@@ -83,7 +83,7 @@ public sealed record ClientStatusView(ClientIndicator Indicator, string Title, s
 
         if (status.Fabric is { State: not FabricState.Disabled } fabric)
         {
-            if (!Enum.IsDefined(fabric.State) || fabric.State == FabricState.Unavailable || now - fabric.ObservedUtc > TimeSpan.FromSeconds(120) || fabric.ObservedUtc > now)
+            if (!Enum.IsDefined(fabric.State) || fabric.State == FabricState.Unavailable || now - fabric.ObservedUtc > TimeSpan.FromSeconds(120))
             {
                 return new(ClientIndicator.Error, "OpenFSSO - Network check unavailable", "Updates paused until the network can be checked.");
             }
@@ -95,7 +95,8 @@ public sealed record ClientStatusView(ClientIndicator Indicator, string Title, s
             }
         }
 
-        bool Fresh(ReceiverStatus s) => s.LastSentUtc is { } sent && now - sent <= TimeSpan.FromSeconds(120) && sent <= now;
+        // A time ahead of now is a clock set back since, not a stale value.
+        bool Fresh(ReceiverStatus s) => s.LastSentUtc is { } sent && now - sent <= TimeSpan.FromSeconds(120);
         int good = status.Receivers.Count(x => Fresh(x) && x.Error == null);
         var indicator = status.User == null ? ClientIndicator.Idle : good == status.Receivers.Length ? ClientIndicator.Connected : status.Receivers.All(x => x.Error != null || (x.LastSentUtc != null && !Fresh(x))) ? ClientIndicator.Error : ClientIndicator.Working;
         string title = indicator switch

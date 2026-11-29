@@ -148,6 +148,16 @@ public sealed class ClientStatusTests
     }
 
     [TestMethod]
+    public void AClockSetBackKeepsAHealthyStatusGreen()
+    {
+        var journal = new ClientStatusJournal(["A"]);
+        journal.Fabric(new(FabricState.OnFabric, Now));
+        journal.Sent("A", 1, "192.0.2.1", Now);
+        var earlier = Now.AddSeconds(-30);
+        Assert.AreEqual(ClientIndicator.Connected, ClientStatusView.Create(journal.Read(1, "Alice", earlier), earlier).Indicator);
+    }
+
+    [TestMethod]
     public void TooltipSanitizesControlCharactersAndBoundsPresentationStrings()
     {
         var view = ClientStatusView.Create(new(1, Now, "Alice\nInjected", [new("A", Error: new string('x', 500)), new("B")]), Now);
