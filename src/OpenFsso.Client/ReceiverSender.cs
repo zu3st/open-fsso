@@ -52,6 +52,7 @@ public sealed class ReceiverSender(ReceiverEndpoint endpoint, Ownership ownershi
                 // expires normally; an on-fabric return reconciles current state.
                 reference = null;
                 previousOwner = null;
+                Disconnect();
                 await Wait(delay, stopping);
                 continue;
             }
