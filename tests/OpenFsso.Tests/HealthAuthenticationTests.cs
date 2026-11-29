@@ -1,11 +1,14 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Claims;
+using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using OpenFsso.Core;
 using OpenFsso.Receiver;
 
 namespace OpenFsso.Tests;
@@ -94,6 +97,35 @@ public sealed class HealthAuthenticationTests
         }
 
         Assert.AreEqual(RejectionLog.Limit, logs.Count);
+    }
+
+    [TestMethod]
+    public async Task MalformedReleaseRequestsAreRefusedWithoutLogging()
+    {
+        var logs = new CountingLogs();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders().AddProvider(logs).AddFilter("Microsoft", LogLevel.Warning);
+        await using var receiver = builder.Build();
+        var leases = new SerializedLeases(new LeaseStore(TimeProvider.System), _ => Task.CompletedTask);
+        var rejections = new RejectionLog(receiver.Logger, TimeProvider.System);
+        receiver.Use((context, next) =>
+        {
+            context.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.10");
+            return next(context);
+        });
+        receiver.MapPost("/v1/release", (Delegate)((HttpContext context) => ReleaseEndpoint.Run(context, leases, rejections)));
+        await receiver.StartAsync();
+        logs.Count = 0;
+        var client = receiver.GetTestClient();
+        string release = """{"Version":1,"Generation":"11111111-1111-1111-1111-111111111111","ConnectionLocalIp":"192.0.2.10","LeaseReference":"22222222-2222-2222-2222-222222222222"}""";
+        foreach (var content in new HttpContent[] { new StringContent(release, Encoding.UTF8, "text/plain"), new StringContent("{", Encoding.UTF8, "application/json"), new ByteArrayContent([]), new StringContent(release) { Headers = { ContentType = MediaTypeHeaderValue.Parse("application/json; charset=none") } } })
+        {
+            Assert.AreEqual(HttpStatusCode.BadRequest, (await client.PostAsync("/v1/release", content)).StatusCode);
+        }
+
+        Assert.AreEqual(HttpStatusCode.OK, (await client.PostAsync("/v1/release", new StringContent(release, Encoding.UTF8, "application/json"))).StatusCode);
+        Assert.AreEqual(0, logs.Count);
     }
 
     [TestMethod]

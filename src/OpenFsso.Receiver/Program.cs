@@ -138,39 +138,9 @@ async Task<ReceiverRuntime> Start()
     app.UseAuthorization();
     app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30), KeepAliveTimeout = TimeSpan.FromSeconds(30) });
     var rejections = app.Services.GetRequiredService<RejectionLog>();
-    async Task<IResult> Mapping(HttpContext context, Func<IPAddress, PresenceRequest, CancellationToken, Task<Decision>> apply)
-    {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-        deadline.CancelAfter(TimeSpan.FromSeconds(15));
-        PresenceRequest? request;
-        try
-        {
-            request = await context.Request.ReadFromJsonAsync(WireJson.Default.PresenceRequest, deadline.Token);
-        }
-        catch (JsonException)
-        {
-            return Results.Json(new PresenceReply(null, ReceiverOptions.LeaseSeconds, "invalid-json"), WireJson.Default.PresenceReply, statusCode: 400);
-        }
-
-        if (request == null || context.Connection.RemoteIpAddress == null)
-        {
-            return Results.BadRequest();
-        }
-
-        var decision = await apply(context.Connection.RemoteIpAddress, request, deadline.Token);
-        if (decision.Status == 400)
-        {
-            rejections.SocketClaim(request.ConnectionLocalIp, context.Connection.RemoteIpAddress);
-        }
-
-        return Results.Json(decision.Reply, WireJson.Default.PresenceReply, statusCode: decision.Status);
-    }
-
     var accounts = app.Services.GetRequiredService<LsaAccountStatus>();
     app.Map("/v1/session", (HttpContext context, SerializedLeases leases) => PresenceSession.Run(context, leases, rejections, accounts.Check, app.Lifetime.ApplicationStopping));
-    // Release follows logoff, when the user's Kerberos credentials no longer exist.
-    // The lease reference returned with each presence authorizes it instead.
-    app.MapPost("/v1/release", (HttpContext context, SerializedLeases leases) => Mapping(context, leases.ReleaseAsync)).AllowAnonymous();
+    app.MapPost("/v1/release", (HttpContext context, SerializedLeases leases) => ReleaseEndpoint.Run(context, leases, rejections)).AllowAnonymous();
     app.MapGet("/health", (HttpContext context, SerializedLeases leases, SyslogRelay relay, LeaseWorker worker) =>
     {
         context.Response.Headers.CacheControl = "no-store";
