@@ -161,6 +161,7 @@ public sealed class YamlConfigurationTests
         Assert.Throws<InvalidDataException>(ParseClient(Client.Replace("Name: B", "Name: a")).Validate);
         Assert.Throws<InvalidDataException>(ParseClient(Client.Replace("receiver-b.example.test", "RECEIVER-A.example.test")).Validate);
         Assert.Throws<InvalidDataException>(ParseClient(Client.Replace("'/protected/State'", "'State'")).Validate);
+        Assert.Throws<InvalidDataException>(ParseClient(ClientWith(2).Replace("Address: 192.0.2.2", "Address: '2001:db8::2'")).Validate);
         Reject(Client.Replace("Name: B", "Name: ' '"));
         Reject(Client.Replace("Name: B", "Name: " + new string('B', 65)));
     }

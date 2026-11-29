@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json.Serialization;
 using OpenFsso.Core;
 using OpenFsso.Windows;
@@ -32,6 +33,12 @@ public sealed record ClientOptions
         if (Receivers.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Receivers.Length || Receivers.Select(x => x.Host).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Receivers.Length || !Path.IsPathFullyQualified(StateDirectory) || !Path.IsPathFullyQualified(LogDirectory))
         {
             throw new InvalidDataException("Receiver names and hosts must be unique, and data paths absolute.");
+        }
+
+        // Every receiver connection leaves from the address routed to the first receiver.
+        if (Receivers.Select(x => IPAddress.Parse(x.Address).AddressFamily).Distinct().Count() != 1)
+        {
+            throw new InvalidDataException("Receiver addresses must all be IPv4 or all IPv6.");
         }
     }
 }
