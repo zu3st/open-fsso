@@ -168,10 +168,10 @@ public sealed unsafe class LsaAccountStatus : IDisposable
         }
     }
 
-    private static AccountState Classify(uint status, uint sub) => status switch
+    public static AccountState Classify(uint status, uint sub) => status switch
     {
         0 => AccountState.Valid,
-        StatusLogonFailure or StatusNoSuchUser => AccountState.Revoked,
+        StatusLogonFailure or StatusNoSuchUser or StatusAccountExpired => AccountState.Revoked,
         StatusAccountRestriction when sub is StatusAccountDisabled or StatusAccountExpired => AccountState.Revoked,
         _ => AccountState.Unknown
     };
