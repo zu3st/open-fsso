@@ -7,6 +7,8 @@
 - The account check matches the account by SID. A user renamed while signed in
   is no longer refused for an hour, and another account whose UPN equals the
   user's logon name no longer decides about the user.
+- YamlDotNet 18.1.2, which fixes a crash on crafted YAML files
+  (GHSA-r5w3-c3gf-w53h).
 
 ## 0.1.40
 
