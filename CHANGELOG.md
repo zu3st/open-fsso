@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.41
 
 - Expired accounts are refused, as disabled ones are. Before, the receiver took
   the domain's answer for a failed check and admitted them.
