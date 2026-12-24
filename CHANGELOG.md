@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Expired accounts are refused, as disabled ones are. Before, the receiver took
+  the domain's answer for a failed check and admitted them.
+- The account check matches the account by SID. A user renamed while signed in
+  is no longer refused for an hour, and another account whose UPN equals the
+  user's logon name no longer decides about the user.
+
 ## 0.1.40
 
 - OpenFSSO is released under the MIT License. The installers, the payload

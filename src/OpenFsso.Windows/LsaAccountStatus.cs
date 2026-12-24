@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using OpenFsso.Core;
 using Windows.Win32;
@@ -16,13 +17,14 @@ namespace OpenFsso.Windows;
 // A locked-out account keeps its mapping, as it keeps its Windows session:
 // anyone can lock an account out with wrong passwords.
 // The token is closed at once and never used.
-// The name goes as name@dns.domain: with a separate realm, LSA answers later
-// requests from its ticket cache instead of asking the domain controller.
+// The name goes as name@DOMAIN in one string. With the DNS name of the domain it
+// could be the UPN of another account, and with a separate realm LSA answers
+// later requests from its ticket cache instead of asking the domain controller.
 public sealed unsafe class LsaAccountStatus : IDisposable
 {
-    private readonly Dictionary<string, string> dnsDomains = new(StringComparer.OrdinalIgnoreCase);
     private const uint StatusAccountRestriction = 0xC000006E, StatusLogonFailure = 0xC000006D, StatusNoSuchUser = 0xC0000064;
     private const uint StatusAccountDisabled = 0xC0000072, StatusAccountExpired = 0xC0000193;
+    private const string NoAccount = "";
     // A check that has waited this long means the domain is not answering.
     private static readonly TimeSpan Slow = TimeSpan.FromSeconds(1);
     // Start of the oldest check in flight, 0 when none.
@@ -44,10 +46,7 @@ public sealed unsafe class LsaAccountStatus : IDisposable
         }
     }
 
-    public AccountCheck Check(AuthenticatedUser user) => Query(user.Name);
-
-    // account is DOMAIN\name, as HTTP.sys authenticated it.
-    public AccountCheck Query(string account)
+    public AccountCheck Check(AuthenticatedUser user)
     {
         long running = Interlocked.CompareExchange(ref oldest, Stopwatch.GetTimestamp(), 0);
         // While one check hangs on an unreachable domain, later ones do not queue behind it.
@@ -58,7 +57,7 @@ public sealed unsafe class LsaAccountStatus : IDisposable
 
         try
         {
-            return Ask(account);
+            return Decide(user, Ask, CurrentName);
         }
         finally
         {
@@ -69,21 +68,54 @@ public sealed unsafe class LsaAccountStatus : IDisposable
         }
     }
 
-    private AccountCheck Ask(string account)
+    // The domain's answer to a name, as NTSTATUS codes.
+    public readonly record struct Answer(uint Status, uint Sub)
     {
-        int slash = account.IndexOf('\\');
-        if (slash <= 0 || slash == account.Length - 1)
+        public uint Code => Status == StatusAccountRestriction ? Sub : Status;
+        public override string ToString() => $"0x{Status:X8}/0x{Sub:X8}";
+    }
+
+    // The user's name comes from a ticket that may be hours old. The account may
+    // have been renamed or deleted since, and the name may belong to another one
+    // now, so the name the SID has now decides. The SID in the logon's token cannot
+    // tell: LSA may take it from its ticket cache.
+    public static AccountCheck Decide(AuthenticatedUser user, Func<string, Answer> ask, Func<AuthenticatedUser, string?> currentName)
+    {
+        if (user.Name.IndexOf('\\') <= 0)
         {
             return new(AccountState.Unknown, "name-without-domain");
         }
 
-        string? dnsDomain = DnsDomain(account[..slash]);
-        if (dnsDomain == null)
+        var answer = ask(user.Name);
+        // Without an answer from the domain, a lookup would only wait for it again.
+        if (answer.Code is 0 or StatusLogonFailure or StatusNoSuchUser or StatusAccountDisabled or StatusAccountExpired)
         {
-            return new(AccountState.Unknown, "domain-not-found");
+            string? name = currentName(user);
+            if (name == NoAccount)
+            {
+                return new(AccountState.Revoked, "account-not-found");
+            }
+
+            if (name != null && !name.Equals(user.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                answer = ask(name);
+            }
         }
 
-        byte[] name = Encoding.Unicode.GetBytes(account[(slash + 1)..] + "@" + dnsDomain);
+        var state = answer.Code switch
+        {
+            0 => AccountState.Valid,
+            StatusAccountDisabled or StatusAccountExpired => AccountState.Revoked,
+            _ => AccountState.Unknown
+        };
+        return new(state, answer.ToString());
+    }
+
+    // account is DOMAIN\name, as HTTP.sys and LookupAccountSid give it.
+    private Answer Ask(string account)
+    {
+        int slash = account.IndexOf('\\');
+        byte[] name = Encoding.Unicode.GetBytes(account[(slash + 1)..] + "@" + account[..slash]);
         // LSA requires the strings inside the submitted buffer.
         int header = sizeof(KERB_S4U_LOGON);
         byte* buffer = (byte*)NativeMemory.AllocZeroed((nuint)(header + name.Length));
@@ -122,7 +154,7 @@ public sealed unsafe class LsaAccountStatus : IDisposable
                 PInvoke.CloseHandle(token);
             }
 
-            return new(Classify((uint)status.Value, (uint)sub), $"0x{(uint)status.Value:X8}/0x{(uint)sub:X8}");
+            return new((uint)status.Value, (uint)sub);
         }
         finally
         {
@@ -130,51 +162,40 @@ public sealed unsafe class LsaAccountStatus : IDisposable
         }
     }
 
-    // The DNS name of a NetBIOS domain, from a domain controller, cached.
-    private string? DnsDomain(string netbios)
+    // The account's name now, NoAccount when it is gone, null when the lookup fails.
+    // It asks a domain controller, as the local lookup may answer from its cache.
+    private static string? CurrentName(AuthenticatedUser user)
     {
-        lock (dnsDomains)
-        {
-            if (dnsDomains.TryGetValue(netbios, out string? known))
-            {
-                return known;
-            }
-        }
-
         DOMAIN_CONTROLLER_INFOW* info;
-        if (PInvoke.DsGetDcName(null, netbios, null, null, PInvoke.DS_RETURN_DNS_NAME, out info) != 0)
+        if (PInvoke.DsGetDcName(null, user.Name[..user.Name.IndexOf('\\')], null, null, PInvoke.DS_RETURN_DNS_NAME, out info) != 0)
         {
             return null;
         }
 
         try
         {
-            string? dns = info->DomainName.ToString();
-            if (string.IsNullOrEmpty(dns))
+            var account = new SecurityIdentifier(user.Sid);
+            byte[] sid = new byte[account.BinaryLength];
+            account.GetBinaryForm(sid, 0);
+            const int Capacity = 256;
+            char* name = stackalloc char[Capacity], domain = stackalloc char[Capacity];
+            uint nameLength = Capacity, domainLength = Capacity;
+            SID_NAME_USE use;
+            fixed (byte* pointer = sid)
             {
-                return null;
+                if (PInvoke.LookupAccountSid(info->DomainControllerName, new PSID(pointer), name, &nameLength, domain, &domainLength, &use))
+                {
+                    return $"{new string(domain)}\\{new string(name)}";
+                }
             }
 
-            lock (dnsDomains)
-            {
-                dnsDomains[netbios] = dns;
-            }
-
-            return dns;
+            return Marshal.GetLastPInvokeError() == (int)WIN32_ERROR.ERROR_NONE_MAPPED ? NoAccount : null;
         }
         finally
         {
             PInvoke.NetApiBufferFree(info);
         }
     }
-
-    public static AccountState Classify(uint status, uint sub) => status switch
-    {
-        0 => AccountState.Valid,
-        StatusLogonFailure or StatusNoSuchUser or StatusAccountExpired => AccountState.Revoked,
-        StatusAccountRestriction when sub is StatusAccountDisabled or StatusAccountExpired => AccountState.Revoked,
-        _ => AccountState.Unknown
-    };
 
     private static void Check(NTSTATUS status)
     {

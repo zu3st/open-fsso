@@ -205,7 +205,8 @@ only **OpenFSSO client logs** on.
 - **Account status:** a Kerberos ticket stays valid after its account is
   disabled, so at each authentication the receiver asks the domain about the
   account with an S4U logon as its computer account. Disabled, expired and
-  deleted accounts are logged out and refused for an hour. A locked-out account
+  deleted accounts are logged out and refused for an hour. The account is
+  matched by SID, so a renamed user stays signed in. A locked-out account
   keeps its mapping, as it keeps its Windows session. While the domain does not
   answer, sessions are admitted without the check. Each check is a network
   logon (event 4624) on the receiver host. A receiver accepts at most 8
